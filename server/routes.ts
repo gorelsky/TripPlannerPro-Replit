@@ -675,7 +675,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return;
     }
 
-    if (approver.role === "ceo") {
+    if (approver.role === "ceo" || approver.role === "admin") {
       if (trip.tripType === "planned" && trip.status === "awaiting_ceo_signature") {
         await storage.updateTrip(trip.id, { status: "planned" });
         return;
@@ -1595,8 +1595,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const existingApprovals = await storage.getApprovalsByTrip(tripId);
+      const approvalOwnerId = approver.role === "admin"
+        ? (await getRequiredWorkflowReviewer("ceo")).id
+        : approverId;
       const existingApproval = existingApprovals.find(
-        (approval) => approval.approverId === approverId && approval.status === "pending",
+        (approval) => approval.approverId === approvalOwnerId && approval.status === "pending",
       );
       if (!existingApproval) {
         return res.status(403).json({ error: "Сейчас не ваш этап согласования этой командировки" });

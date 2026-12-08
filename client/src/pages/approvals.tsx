@@ -55,9 +55,16 @@ const transportLabels: Record<TransportType, string> = {
 export default function Approvals() {
   const { user: currentUser } = useAuth();
 
-  const hasPendingApproval = (trip: TripWithDetails) =>
-    trip.approvals?.some((approval) => approval.approverId === currentUser?.id && approval.status === "pending") ??
-    (currentUser?.role === "admin" && ["awaiting_ceo_signature", "ceo_review"].includes(trip.status));
+  const hasPendingApproval = (trip: TripWithDetails) => {
+    const hasPendingForCurrentUser =
+      trip.approvals?.some((approval) => approval.approverId === currentUser?.id && approval.status === "pending") ?? false;
+    if (hasPendingForCurrentUser) return true;
+    return (
+      currentUser?.role === "admin" &&
+      ["awaiting_ceo_signature", "ceo_review"].includes(trip.status) &&
+      (trip.approvals?.some((approval) => approval.status === "pending") ?? false)
+    );
+  };
   const hasApprovedApproval = (trip: TripWithDetails) =>
     trip.approvals?.some((approval) => approval.approverId === currentUser?.id && approval.status === "approved") ?? false;
   const hasRejectedApproval = (trip: TripWithDetails) =>

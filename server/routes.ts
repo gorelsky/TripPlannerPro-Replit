@@ -1597,12 +1597,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Employee not found" });
       }
 
+      const workflowApprover =
+        approver.role === "admin"
+          ? await getRequiredWorkflowReviewer("ceo")
+          : approver;
       const existingApprovals = await storage.getApprovalsByTrip(tripId);
-      const approvalOwnerId = approver.role === "admin"
-        ? (await getRequiredWorkflowReviewer("ceo")).id
-        : approverId;
       const existingApproval = existingApprovals.find(
-        (approval) => approval.approverId === approvalOwnerId && approval.status === "pending",
+        (approval) => approval.approverId === workflowApprover.id && approval.status === "pending",
       );
       if (!existingApproval) {
         return res.status(403).json({ error: "Сейчас не ваш этап согласования этой командировки" });
@@ -1611,7 +1612,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (status === "rejected") {
         await storage.updateTrip(tripId, { status: "rejected" });
       } else {
-        await advanceApprovedTrip(trip, approver);
+        await advanceApprovedTrip(trip, workflowApprover);
       }
       await storage.updateApproval(existingApproval.id, { status: status as any, comment });
       

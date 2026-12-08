@@ -1485,7 +1485,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (currentUser.id !== req.params.managerId && !elevatedTripViewerRoles.has(currentUser.role || "")) {
         return res.status(403).json({ error: "You do not have access to these approvals" });
       }
-      const trips = await storage.getTripsForApproval(req.params.managerId);
+      const approvalOwnerId = currentUser.role === "admin"
+        ? (await getRequiredWorkflowReviewer("ceo")).id
+        : req.params.managerId;
+      const trips = await storage.getTripsForApproval(approvalOwnerId);
       res.json(trips);
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch trips for approval" });
@@ -1630,7 +1633,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const nowStr = now.toISOString().split('T')[0];
 
       // Manager specific: trips from subordinates that need approval
-      const tripsForApproval = await storage.getTripsForApproval(user.id);
+      const approvalOwnerId = user.role === "admin"
+        ? (await getRequiredWorkflowReviewer("ceo")).id
+        : user.id;
+      const tripsForApproval = await storage.getTripsForApproval(approvalOwnerId);
       const pendingStatuses = ["pending", "manager_approved", "director_approved", "coordinator_review", "deputy_review", "ceo_review", "awaiting_ceo_signature"];
       const confirmedStatuses = ["approved", "planned"];
 
@@ -1643,7 +1649,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ).length,
         rejectedTrips: filteredTrips.filter(t => t.status === "rejected").length,
         pendingApprovals: tripsForApproval.filter((trip) =>
-          trip.approvals?.some((approval) => approval.approverId === user.id && approval.status === "pending"),
+          trip.approvals?.some((approval) => approval.approverId === approvalOwnerId && approval.status === "pending"),
         ).length,
       });
     } catch (error) {
@@ -2632,7 +2638,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (currentUser.userType !== "manager" && !elevatedTripViewerRoles.has(currentUser.role || "")) {
         return res.status(403).json({ error: "Only managers can view approvals" });
       }
-      const trips = await storage.getTripsForApproval(req.params.managerId);
+      const approvalOwnerId = currentUser.role === "admin"
+        ? (await getRequiredWorkflowReviewer("ceo")).id
+        : req.params.managerId;
+      const trips = await storage.getTripsForApproval(approvalOwnerId);
       res.json(trips);
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch trips for approval" });

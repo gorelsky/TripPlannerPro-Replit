@@ -56,7 +56,8 @@ export default function Approvals() {
   const { user: currentUser } = useAuth();
 
   const hasPendingApproval = (trip: TripWithDetails) =>
-    trip.approvals?.some((approval) => approval.approverId === currentUser?.id && approval.status === "pending") ?? false;
+    trip.approvals?.some((approval) => approval.approverId === currentUser?.id && approval.status === "pending") ??
+    (currentUser?.role === "admin" && ["awaiting_ceo_signature", "ceo_review"].includes(trip.status));
   const hasApprovedApproval = (trip: TripWithDetails) =>
     trip.approvals?.some((approval) => approval.approverId === currentUser?.id && approval.status === "approved") ?? false;
   const hasRejectedApproval = (trip: TripWithDetails) =>
@@ -393,10 +394,10 @@ export default function Approvals() {
                             {trip.status === "coordinator_review"
                               ? "Проверить и передать ЗГД"
                               : trip.status === "awaiting_ceo_signature"
-                                ? currentUser?.role === "ceo"
+                                ? ["ceo", "admin"].includes(currentUser?.role || "")
                                   ? "Подтвердить плановую"
                                   : "Передать ГД"
-                                : trip.status === "ceo_review" && currentUser?.role === "ceo"
+                                : trip.status === "ceo_review" && ["ceo", "admin"].includes(currentUser?.role || "")
                                   ? "Утвердить командировку"
                                 : "Утвердить"}
                           </Button>

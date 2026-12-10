@@ -12,6 +12,7 @@ import connectPgSimple from "connect-pg-simple";
 
 import { pool } from "./db";
 import { registerRoutes } from "./routes";
+import { createMonthlyReminderScheduler } from "./monthly-reminders";
 
 export function log(message: string, source = "express") {
   const formattedTime = new Date().toLocaleTimeString("en-US", {
@@ -207,6 +208,7 @@ export default async function runApp(
     },
     () => {
       log(`serving on port ${port}`);
+      createMonthlyReminderScheduler();
     },
   );
 }

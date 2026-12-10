@@ -12,7 +12,7 @@ import connectPgSimple from "connect-pg-simple";
 
 import { pool } from "./db";
 import { registerRoutes } from "./routes";
-import { createMonthlyReminderScheduler } from "./monthly-reminders";
+import { createMonthlyReminderScheduler, runMonthlyReminderScheduler } from "./monthly-reminders";
 
 export function log(message: string, source = "express") {
   const formattedTime = new Date().toLocaleTimeString("en-US", {
@@ -26,6 +26,22 @@ export function log(message: string, source = "express") {
 }
 
 export const app = express();
+
+// Serverless Containers can be cold-started after the scheduled hour. Check on
+// the first request in each minute so a reminder is still sent after wake-up.
+let lastMonthlyReminderCheck = 0;
+function triggerMonthlyReminderCheck() {
+  const now = Date.now();
+  if (now - lastMonthlyReminderCheck < 60_000) return;
+  lastMonthlyReminderCheck = now;
+  void runMonthlyReminderScheduler().catch((error) => {
+    console.error("[MONTHLY-REMINDER] Request-triggered check failed:", error);
+  });
+}
+app.use((_req, _res, next) => {
+  triggerMonthlyReminderCheck();
+  next();
+});
 declare module 'http' {
   interface IncomingMessage {
     rawBody: unknown

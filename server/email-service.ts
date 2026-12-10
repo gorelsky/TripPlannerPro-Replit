@@ -322,3 +322,36 @@ ${escapeHtml(message)}
   `;
 }
 
+
+export function generateMonthlyTripReminderEmail(
+  recipientName: string,
+  deadlineDay: number,
+  nextMonthLabel: string,
+): string {
+  const appUrl = process.env.APP_URL || "/";
+  const greeting = recipientName.trim() || "коллега";
+  const isFinalReminder = deadlineDay === 23;
+  const subject = isFinalReminder
+    ? "Важно: осталось 2 дня для внесения плановых командировок"
+    : "Напоминание: внесите плановые командировки на следующий месяц";
+  const lead = isFinalReminder
+    ? "Напоминаем, что осталось <strong>2 дня</strong> для внесения плановых командировок на следующий месяц."
+    : "Напоминаем, что до <strong>25 числа текущего месяца</strong> необходимо внести в приложение планы командировок на следующий месяц.";
+  return `
+    <html>
+      <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; background: #f7f8fb; padding: 20px;">
+        <div style="max-width: 620px; margin: 0 auto; padding: 28px; background: #fff; border: 1px solid #dfe3eb; border-radius: 8px;">
+          <h2 style="margin-top: 0; color: #172554;">${escapeHtml(subject)}</h2>
+          <p>Добрый день, ${escapeHtml(greeting)}!</p>
+          <p>${lead}</p>
+          <p>Плановые командировки на <strong>${escapeHtml(nextMonthLabel)}</strong> после внесения проходят согласование и включаются в плановый реестр.</p>
+          <p style="margin: 24px 0;">
+            <a href="${appUrl}" style="display: inline-block; padding: 12px 20px; color: #fff; background: #173ea5; border-radius: 5px; text-decoration: none; font-weight: 600;">Открыть приложение</a>
+          </p>
+          <p><strong>Предупреждение:</strong> после 25 числа создание плановых командировок на следующий месяц будет недоступно. Дополнительные поездки будут оформляться только как внеплановые.</p>
+          <p style="margin-bottom: 0;">С уважением,<br>Система планирования командировок</p>
+        </div>
+      </body>
+    </html>
+  `;
+}

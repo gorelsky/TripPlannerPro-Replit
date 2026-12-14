@@ -185,7 +185,10 @@ export default function Dashboard() {
 
   // Trips pending approval — fetched from server-side endpoint that correctly handles hierarchy
   const pendingTripsToApprove = approvalTrips.filter((trip) =>
-    trip.approvals?.some((approval) => approval.approverId === user?.id && approval.status === "pending"),
+    trip.approvals?.some((approval) => approval.approverId === user?.id && approval.status === "pending") ||
+    (user?.role === "admin" &&
+      ["deputy_review", "awaiting_ceo_signature", "ceo_review"].includes(trip.status) &&
+      trip.approvals?.some((approval) => approval.status === "pending")),
   );
 
   // User's own pending trips (for everyone)

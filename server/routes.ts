@@ -1675,7 +1675,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ).length,
         rejectedTrips: filteredTrips.filter(t => t.status === "rejected").length,
         pendingApprovals: tripsForApproval.filter((trip) =>
-          trip.approvals?.some((approval) => approval.approverId === approvalOwnerId && approval.status === "pending"),
+          trip.approvals?.some((approval) =>
+            approval.status === "pending" &&
+            (approval.approverId === user.id ||
+              (user.role === "admin" &&
+                ["deputy_review", "awaiting_ceo_signature", "ceo_review"].includes(trip.status))),
+          ),
         ).length,
       });
     } catch (error) {

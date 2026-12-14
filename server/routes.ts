@@ -591,6 +591,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     return reviewers[0];
   }
 
+  async function getApprovalQueueForUser(user: User): Promise<TripWithDetails[]> {
+    if (user.role !== "admin") return storage.getTripsForApproval(user.id);
+    const finalReviewerIds = new Set(
+      (await storage.getAllUsers())
+        .filter((reviewer) => reviewer.employmentStatus === "active" && ["deputy_ceo", "ceo"].includes(reviewer.role || ""))
+        .map((reviewer) => reviewer.id),
+    );
+    const result: TripWithDetails[] = [];
+    for (const trip of await storage.getAllTrips()) {
+      const details = await storage.getTripWithDetails(trip.id);
+      if (details?.approvals?.some((approval) => finalReviewerIds.has(approval.approverId) && approval.status === "pending")) {
+        result.push(details);
+      }
+    }
+    return result;
+  }
+
   async function createPendingApproval(tripId: string, approverId: string) {
     await createPendingApprovalAndNotify(storage, tripId, approverId);
   }
@@ -1485,10 +1502,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (currentUser.id !== req.params.managerId && !elevatedTripViewerRoles.has(currentUser.role || "")) {
         return res.status(403).json({ error: "You do not have access to these approvals" });
       }
-      const approvalOwnerId = currentUser.role === "admin"
-        ? (await getRequiredWorkflowReviewer("ceo")).id
-        : req.params.managerId;
-      const trips = await storage.getTripsForApproval(approvalOwnerId);
+      const trips = await getApprovalQueueForUser(currentUser);
       res.json(trips);
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch trips for approval" });
@@ -1597,14 +1611,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Employee not found" });
       }
 
-      const workflowApprover =
-        approver.role === "admin"
-          ? await getRequiredWorkflowReviewer("ceo")
-          : approver;
       const existingApprovals = await storage.getApprovalsByTrip(tripId);
-      const existingApproval = existingApprovals.find(
+      let workflowApprover = approver;
+      let existingApproval = existingApprovals.find(
         (approval) => approval.approverId === workflowApprover.id && approval.status === "pending",
       );
+      if (!existingApproval && approver.role === "admin") {
+        const finalReviewerIds = new Set(
+          (await storage.getAllUsers())
+            .filter((reviewer) => reviewer.employmentStatus === "active" && ["deputy_ceo", "ceo"].includes(reviewer.role || ""))
+            .map((reviewer) => reviewer.id),
+        );
+        const delegatedApproval = existingApprovals.find(
+          (approval) => finalReviewerIds.has(approval.approverId) && approval.status === "pending",
+        );
+        if (delegatedApproval) {
+          const delegatedReviewer = await storage.getUser(delegatedApproval.approverId);
+          if (delegatedReviewer) {
+            workflowApprover = delegatedReviewer;
+            existingApproval = delegatedApproval;
+          }
+        }
+      }
       if (!existingApproval) {
         return res.status(403).json({ error: "Сейчас не ваш этап согласования этой командировки" });
       }
@@ -1634,10 +1662,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const nowStr = now.toISOString().split('T')[0];
 
       // Manager specific: trips from subordinates that need approval
-      const approvalOwnerId = user.role === "admin"
-        ? (await getRequiredWorkflowReviewer("ceo")).id
-        : user.id;
-      const tripsForApproval = await storage.getTripsForApproval(approvalOwnerId);
+      const tripsForApproval = await getApprovalQueueForUser(user);
       const pendingStatuses = ["pending", "manager_approved", "director_approved", "coordinator_review", "deputy_review", "ceo_review", "awaiting_ceo_signature"];
       const confirmedStatuses = ["approved", "planned"];
 

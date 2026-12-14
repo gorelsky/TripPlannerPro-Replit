@@ -61,7 +61,7 @@ export default function Approvals() {
     if (hasPendingForCurrentUser) return true;
     return (
       currentUser?.role === "admin" &&
-      ["awaiting_ceo_signature", "ceo_review"].includes(trip.status) &&
+      ["deputy_review", "awaiting_ceo_signature", "ceo_review"].includes(trip.status) &&
       (trip.approvals?.some((approval) => approval.status === "pending") ?? false)
     );
   };

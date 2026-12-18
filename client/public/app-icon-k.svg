@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="К">
+  <rect width="512" height="512" rx="112" fill="#10069f"/>
+  <circle cx="256" cy="256" r="177" fill="#2fc3cf"/>
+  <path d="M170 112h68v105l93-105h82L302 248l116 152h-84l-96-126v126h-68V112Z" fill="#fff"/>
+  <path d="M155 112h90l-49 61h-41v-61Z" fill="#10069f"/>
+</svg>

@@ -601,6 +601,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const result: TripWithDetails[] = [];
     for (const trip of await storage.getAllTrips()) {
       const details = await storage.getTripWithDetails(trip.id);
+      if (details?.status === "cancelled") continue;
       if (details?.approvals?.some((approval) => finalReviewerIds.has(approval.approverId) && approval.status === "pending")) {
         result.push(details);
       }
@@ -610,6 +611,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   async function createPendingApproval(tripId: string, approverId: string) {
     await createPendingApprovalAndNotify(storage, tripId, approverId);
+  }
+
+  async function cancelPendingApprovals(tripId: string, reason: string) {
+    const approvals = await storage.getApprovalsByTrip(tripId);
+    for (const approval of approvals) {
+      if (approval.status === "pending") {
+        await storage.updateApproval(approval.id, {
+          status: "rejected",
+          comment: reason,
+        });
+      }
+    }
   }
 
   async function submitTripForWorkflow(trip: Trip) {
@@ -1460,8 +1473,53 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const changes: Partial<typeof data> = { ...data };
       if (!isAdminEditing) delete changes.employeeId;
+
+      const substantiveEditFields = [
+        "employeeId",
+        "cityId",
+        "routeId",
+        "transportType",
+        "startDate",
+        "endDate",
+        "purpose",
+        "trivioBookingNumber",
+        "trivioBookingUrl",
+        "clientsToVisit",
+        "tripType",
+        "unplannedReason",
+      ] as const;
+      const substantiveEdit = substantiveEditFields.some((field) =>
+        (data as any)[field] !== undefined && (data as any)[field] !== (existingTrip as any)[field],
+      );
+
+      // Changing an already approved trip's business data must not silently
+      // preserve the old approval. The admin can approve it again explicitly.
+      if (
+        isAdminEditing &&
+        ["approved", "planned"].includes(existingTrip.status) &&
+        substantiveEdit &&
+        (data.status === undefined || data.status === existingTrip.status)
+      ) {
+        changes.status = "draft" as any;
+      }
+
+      if (isAdminEditing && data.status === "cancelled") {
+        const previousMemoData = existingTrip.memoData && typeof existingTrip.memoData === "object"
+          ? existingTrip.memoData
+          : {};
+        changes.memoData = {
+          ...previousMemoData,
+          cancelReason: "Отменено администратором",
+          cancelledAt: new Date().toISOString(),
+          cancelledBy: currentUser.fullName,
+        } as any;
+      }
+
       const trip = await storage.updateTrip(req.params.id, changes);
       if (!trip) return res.status(404).json({ error: "Trip not found" });
+      if (trip.status === "cancelled") {
+        await cancelPendingApprovals(trip.id, (trip.memoData as any)?.cancelReason || "Командировка отменена");
+      }
 
       if (!isAdminEditing && trip.status === "pending") {
         await submitTripForWorkflow(trip);
@@ -1471,6 +1529,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(tripWithDetails);
     } catch (error: any) {
       res.status(400).json({ error: error.message || "Failed to update trip" });
+    }
+  });
+
+  // Cancel trip without deleting its history
+  app.post("/api/trips/:id/cancel", async (req, res) => {
+    try {
+      if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
+      const currentUser = await storage.getUser(req.session.userId);
+      const trip = await storage.getTripWithDetails(req.params.id);
+      if (!currentUser || !trip) return res.status(404).json({ error: "Trip not found" });
+
+      const canCancel =
+        currentUser.role === "admin" ||
+        currentUser.role === "coordinator" ||
+        currentUser.id === trip.employeeId ||
+        currentUser.id === trip.employee?.managerId;
+      if (!canCancel) {
+        return res.status(403).json({ error: "У вас нет права отменять эту командировку" });
+      }
+      if (trip.status === "cancelled") {
+        return res.status(400).json({ error: "Командировка уже отменена" });
+      }
+
+      const suppliedReason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+      const reason = suppliedReason || "Командировка отменена";
+      const memoData = {
+        ...(trip.memoData && typeof trip.memoData === "object" ? trip.memoData : {}),
+        cancelReason: reason,
+        cancelledAt: new Date().toISOString(),
+        cancelledBy: currentUser.fullName,
+      };
+      await storage.updateTrip(trip.id, { status: "cancelled", memoData } as any);
+      await cancelPendingApprovals(trip.id, reason);
+      res.json(await storage.getTripWithDetails(trip.id));
+    } catch (error: any) {
+      res.status(400).json({ error: error.message || "Не удалось отменить командировку" });
     }
   });
 
@@ -1599,6 +1693,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const trip = await storage.getTrip(tripId);
       if (!trip) {
         return res.status(404).json({ error: "Trip not found" });
+      }
+      if (trip.status === "cancelled") {
+        return res.status(400).json({ error: "Нельзя согласовать отмененную командировку" });
       }
 
       const approver = await storage.getUser(approverId);
@@ -1789,7 +1886,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       trip.startDate <= periodEnd && trip.endDate >= periodStart,
     );
     const unconfirmedPlannedTrips = tripsInRequestedPeriod.filter((trip) =>
-      trip.tripType === "planned" && trip.status !== "planned",
+      trip.tripType === "planned" && trip.status !== "planned" && trip.status !== "cancelled",
     );
     if (unconfirmedPlannedTrips.length > 0) {
       throw new Error("Нельзя сформировать новый реестр: в выбранном периоде есть плановые командировки, ещё не подтверждённые генеральным директором");

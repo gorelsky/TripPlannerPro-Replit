@@ -34,6 +34,7 @@ export type TripStatus =
   | "awaiting_ceo_signature"
   | "planned"
   | "approved"
+  | "cancelled"
   | "rejected"
   | "rescheduling";
 export type TripType = "planned" | "unplanned";
@@ -48,6 +49,9 @@ export type TripMemoDraft = {
   newStartDate?: string;
   newEndDate?: string;
   newPurpose?: string;
+  cancelReason?: string;
+  cancelledAt?: string;
+  cancelledBy?: string;
 };
 
 // Пользователи/Сотрудники

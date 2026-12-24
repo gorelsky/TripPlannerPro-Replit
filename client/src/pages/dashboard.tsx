@@ -142,7 +142,7 @@ export default function Dashboard() {
   };
 
   const recentTrips = filteredTrips
-    .filter((trip) => trip.endDate >= recentWindowStart && trip.startDate <= recentWindowEnd)
+    .filter((trip) => trip.status !== "cancelled" && trip.endDate >= recentWindowStart && trip.startDate <= recentWindowEnd)
     .sort((first, second) => getTripDistanceFromToday(first) - getTripDistanceFromToday(second) || sortTripsByStartDate(first, second))
     .slice(0, 5);
 
@@ -215,7 +215,7 @@ export default function Dashboard() {
   }>();
 
   scopedTrips
-    .filter((trip) => trip.status !== "rejected" && trip.endDate >= todayStr)
+    .filter((trip) => !["rejected", "cancelled"].includes(trip.status) && trip.endDate >= todayStr)
     .forEach((trip) => {
       const employee = trip.employee || usersById.get(trip.employeeId);
       const manager = employee?.managerId ? usersById.get(employee.managerId) : undefined;

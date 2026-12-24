@@ -754,7 +754,7 @@ export class PostgresStorage implements IStorage {
 
     for (const trip of allTrips) {
       const details = await this.getTripWithDetails(trip.id);
-      if (!details) continue;
+      if (!details || details.status === "cancelled") continue;
       if (details.approvals?.some((approval) => approval.approverId === managerId)) result.push(details);
     }
 

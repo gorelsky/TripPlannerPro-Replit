@@ -254,6 +254,28 @@ export default function Trips() {
     },
   });
 
+  const cancelMutation = useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      apiRequest("POST", `/api/trips/${id}/cancel`, { reason }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/trips"] });
+      setMemoDialog(null);
+      setIsDialogOpen(false);
+      toast({ title: "Командировка отменена", description: "Запись сохранена в истории и исключена из рабочих списков." });
+    },
+    onError: (error: any) => {
+      const rawMessage = error?.message || "";
+      const responseBody = rawMessage.replace(/^\d+:\s*/, "");
+      let message = "Не удалось отменить командировку";
+      try {
+        message = JSON.parse(responseBody).error || message;
+      } catch {
+        message = responseBody || message;
+      }
+      toast({ title: "Ошибка", description: message, variant: "destructive" });
+    },
+  });
+
   const resetForm = () => {
     setFormData({ cityId: "", routeId: "", transportType: "car", purpose: "", trivioBookingNumber: "", trivioBookingUrl: "", clientsToVisit: "", tripType: defaultTripType, unplannedReason: "" });
     setSelectedEmployeeId(currentUser?.id || "");
@@ -346,7 +368,7 @@ export default function Trips() {
   );
 
   const sourceTrips = trips
-    .filter((trip) => trip.employeeId === (isAdmin ? selectedEmployeeId : currentUser?.id) && trip.status !== "rejected" && trip.status !== "rescheduling")
+    .filter((trip) => trip.employeeId === (isAdmin ? selectedEmployeeId : currentUser?.id) && !["rejected", "rescheduling", "cancelled"].includes(trip.status))
     .sort((first, second) => first.startDate.localeCompare(second.startDate));
 
   const openMemoDialog = (trip: TripWithDetails, kind: MemoKind, initialReason?: string) => {
@@ -802,6 +824,19 @@ export default function Trips() {
               <Button className="w-full sm:w-auto" variant="outline" onClick={() => setIsDialogOpen(false)}>
                 Отмена
               </Button>
+              {isAdmin && editingTrip && editingTrip.status !== "cancelled" && (
+                <Button
+                  className="w-full sm:w-auto"
+                  variant="destructive"
+                  onClick={() => {
+                    setIsDialogOpen(false);
+                    openMemoDialog(editingTrip, "cancel");
+                  }}
+                >
+                  <X className="h-4 w-4 mr-2" />
+                  Отменить командировку
+                </Button>
+              )}
               {isAdmin && editingTrip ? (
                 <Button
                   className="w-full sm:w-auto"
@@ -1136,10 +1171,20 @@ export default function Trips() {
           )}
           <DialogFooter className="flex-col gap-2 sm:flex-row">
             <Button className="w-full sm:w-auto" variant="outline" onClick={() => setMemoDialog(null)}>Отмена</Button>
-            <Button className="w-full sm:w-auto" variant="secondary" onClick={saveMemoDraft} disabled={isSavingMemo || isGeneratingMemo}>
+            <Button className="w-full sm:w-auto" variant="secondary" onClick={saveMemoDraft} disabled={isSavingMemo || isGeneratingMemo || cancelMutation.isPending}>
               {isSavingMemo ? "Сохранение..." : "Сохранить данные"}
             </Button>
-            <Button className="w-full sm:w-auto" onClick={downloadMemo} disabled={isGeneratingMemo || isSavingMemo}>
+            {memoDialog?.kind === "cancel" && (
+              <Button
+                className="w-full sm:w-auto"
+                variant="destructive"
+                onClick={() => cancelMutation.mutate({ id: memoDialog.trip.id, reason: memoFields.reason })}
+                disabled={cancelMutation.isPending || isSavingMemo || isGeneratingMemo}
+              >
+                {cancelMutation.isPending ? "Отмена..." : "Отменить командировку"}
+              </Button>
+            )}
+            <Button className="w-full sm:w-auto" onClick={downloadMemo} disabled={isGeneratingMemo || isSavingMemo || cancelMutation.isPending}>
               <FileText /> {isGeneratingMemo ? "Формирование..." : "Скачать Word"}
             </Button>
           </DialogFooter>

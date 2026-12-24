@@ -11,6 +11,7 @@ export const statusLabels: Record<TripStatus, string> = {
   awaiting_ceo_signature: "В реестре на подпись ГД",
   planned: "Плановая (утверждена ГД)",
   approved: "Согласовано",
+  cancelled: "Отменена",
   rejected: "Отклонено",
   rescheduling: "На переносе",
 };
@@ -27,6 +28,7 @@ export function getStatusColor(status: TripStatus): string {
     awaiting_ceo_signature: "bg-cyan-700 text-white",
     planned: "bg-emerald-600 text-white",
     approved: "bg-green-500 text-white",
+    cancelled: "bg-slate-500 text-white",
     rejected: "bg-red-500 text-white",
     rescheduling: "bg-sky-500 text-white",
   };

@@ -81,7 +81,7 @@ export default function CalendarView() {
     holidaysList.find(h => h.date === format(date, "yyyy-MM-dd"))?.description || "Праздничный день";
 
   // Дополнительно ограничиваем календарь по роли, даже если старый backend вернул лишние записи.
-  const scopedTrips = filterVisibleTrips(currentUser, employees, cities, trips);
+  const scopedTrips = filterVisibleTrips(currentUser, employees, cities, trips)\n    .filter((trip) => trip.status !== "cancelled");
   const visibleEmployeeIds = getVisibleEmployeeIds(currentUser, employees, cities);
   const filteredEmployees = employees.filter((emp) => visibleEmployeeIds.has(emp.id));
 
